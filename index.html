@@ -37,6 +37,7 @@
         <button id="btnPlay" class="btn primary" type="button">暫停</button>
         <button id="btnReset" class="btn" type="button">重置</button>
         <button id="btnExportPng" class="btn" type="button">匯出 PNG</button>
+        <button id="btnExportAnim" class="btn" type="button">匯出動畫</button>
         <button id="btnExportJson" class="btn" type="button">匯出設定</button>
         <label class="btn file-btn">
           匯入設定
@@ -118,8 +119,44 @@
     </footer>
   </div>
 
+  <div id="exportModal" class="modal hidden" role="dialog" aria-labelledby="exportTitle">
+    <div class="modal-card">
+      <h2 id="exportTitle">匯出動畫</h2>
+      <label class="modal-field">格式
+        <select id="exportFormat">
+          <option value="pngseq">PNG 序列（ZIP）</option>
+          <option value="sheet">Sprite Sheet</option>
+          <option value="mp4">MP4 預覽</option>
+          <option value="gif">GIF 預覽</option>
+        </select>
+      </label>
+      <label class="modal-field">時長（秒）
+        <input id="exportDuration" type="number" min="0.5" max="8" step="0.5" value="2" />
+      </label>
+      <label class="modal-field">FPS
+        <input id="exportFps" type="number" min="6" max="30" step="1" value="12" />
+      </label>
+      <label class="modal-field">解析度
+        <select id="exportScale">
+          <option value="1">100%</option>
+          <option value="0.5" selected>50%</option>
+          <option value="0.25">25%</option>
+        </select>
+      </label>
+      <p class="modal-note" id="exportNote">會先預熱特效，再依固定影格擷取。PNG 序列會打包成 ZIP。</p>
+      <progress id="exportProgress" max="1" value="0"></progress>
+      <p id="exportStatus" class="modal-status">尚未開始</p>
+      <div class="modal-actions">
+        <button id="btnExportStart" class="btn primary" type="button">開始匯出</button>
+        <button id="btnExportCancel" class="btn" type="button">取消</button>
+        <button id="btnExportClose" class="btn" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <script src="js/shaders.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/export.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

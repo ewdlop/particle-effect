@@ -276,6 +276,8 @@
 
   const state = {
     playing: true,
+    capturing: false,
+    recording: false,
     selectedId: null,
     layers: [],
     bg: "#05060c",
@@ -526,6 +528,139 @@
     a.click();
   }
 
+  function downloadBlob(name, blob) {
+    const url = URL.createObjectURL(blob);
+    download(name, url);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  const exportModal = document.getElementById("exportModal");
+  const exportFormat = document.getElementById("exportFormat");
+  const exportDuration = document.getElementById("exportDuration");
+  const exportFps = document.getElementById("exportFps");
+  const exportScale = document.getElementById("exportScale");
+  const exportNote = document.getElementById("exportNote");
+  const exportStatus = document.getElementById("exportStatus");
+  const exportProgress = document.getElementById("exportProgress");
+  let exportCancel = false;
+  let exportBusy = false;
+
+  const EXPORT_DEFAULTS = {
+    pngseq: { duration: 2, fps: 12, scale: "1", note: "會輸出 frame_0001.png 這類連續影格，並打包成 ZIP。" },
+    sheet: { duration: 2, fps: 12, scale: "0.5", note: "會輸出一張 sprite sheet PNG，以及記錄格寬、FPS 的 JSON。" },
+    mp4: { duration: 3, fps: 30, scale: "1", note: "會即時錄製畫布預覽。若瀏覽器不支援 MP4，會改存 WebM。" },
+    gif: { duration: 2, fps: 12, scale: "0.5", note: "GIF 適合快速預覽，色彩會量化成 256 色。" }
+  };
+
+  function applyExportDefaults() {
+    const d = EXPORT_DEFAULTS[exportFormat.value];
+    exportDuration.value = d.duration;
+    exportFps.value = d.fps;
+    exportScale.value = d.scale;
+    exportNote.textContent = d.note;
+    exportScale.disabled = exportFormat.value === "mp4";
+  }
+
+  function setExportUi(busy) {
+    exportBusy = busy;
+    document.getElementById("btnExportStart").disabled = busy;
+    exportFormat.disabled = busy;
+    exportDuration.disabled = busy;
+    exportFps.disabled = busy;
+    exportScale.disabled = busy || exportFormat.value === "mp4";
+  }
+
+  function setExportProgress(current, total, label) {
+    exportProgress.max = total;
+    exportProgress.value = current;
+    exportStatus.textContent = `${label} ${Math.round(current)} / ${Math.round(total)}`;
+  }
+
+  document.getElementById("btnExportAnim").addEventListener("click", () => {
+    exportModal.classList.remove("hidden");
+    applyExportDefaults();
+    exportStatus.textContent = "尚未開始";
+    exportProgress.value = 0;
+  });
+  document.getElementById("btnExportClose").addEventListener("click", () => {
+    if (!exportBusy) exportModal.classList.add("hidden");
+  });
+  document.getElementById("btnExportCancel").addEventListener("click", () => {
+    exportCancel = true;
+  });
+  exportFormat.addEventListener("change", applyExportDefaults);
+
+  document.getElementById("btnExportStart").addEventListener("click", async () => {
+    if (exportBusy) return;
+    const format = exportFormat.value;
+    const duration = Math.max(0.5, Math.min(8, Number(exportDuration.value) || 2));
+    const fps = Math.max(6, Math.min(30, Number(exportFps.value) || 12));
+    const scale = Number(exportScale.value) || 0.5;
+    exportCancel = false;
+    setExportUi(true);
+    const wasPlaying = state.playing;
+    try {
+      if (format === "mp4") {
+        state.recording = true;
+        state.playing = true;
+        document.getElementById("btnPlay").textContent = "暫停";
+        engine.resetParticles();
+        engine.time = 0;
+        for (let i = 0; i < 24; i++) {
+          engine.syncLayers(state.layers);
+          engine.update(1 / 30, state.layers, true);
+          engine.render(state.layers, state);
+        }
+        const result = await window.VFXExport.recordVideo({
+          canvas,
+          duration,
+          fps,
+          cancelled: () => exportCancel,
+          onProgress: setExportProgress
+        });
+        downloadBlob(`aether-vfx-preview.${result.ext}`, result.blob);
+        exportStatus.textContent = result.ext === "mp4" ? "已匯出 MP4 預覽" : "瀏覽器改以 WebM 匯出預覽";
+      } else {
+        state.capturing = true;
+        const frames = await window.VFXExport.captureFrames({
+          engine,
+          state,
+          fps,
+          duration,
+          scale,
+          warmup: 0.8,
+          cancelled: () => exportCancel,
+          onProgress: setExportProgress
+        });
+        if (format === "pngseq") {
+          const zip = await window.VFXExport.exportPngSequence(frames, setExportProgress);
+          downloadBlob("aether-vfx-frames.zip", zip);
+          exportStatus.textContent = `已匯出 ${frames.length} 張 PNG`;
+        } else if (format === "sheet") {
+          const sheet = await window.VFXExport.exportSpriteSheet(frames, fps);
+          downloadBlob("aether-vfx-sheet.png", sheet.png);
+          downloadBlob("aether-vfx-sheet.json", new Blob([JSON.stringify(sheet.meta, null, 2)], { type: "application/json" }));
+          exportStatus.textContent = `已匯出 ${sheet.meta.columns}×${sheet.meta.rows} Sprite Sheet`;
+        } else if (format === "gif") {
+          setExportProgress(0, 1, "編碼 GIF");
+          await new Promise((r) => requestAnimationFrame(r));
+          const gif = window.VFXExport.encodeGif(frames, fps);
+          downloadBlob("aether-vfx-preview.gif", gif);
+          exportStatus.textContent = "已匯出 GIF 預覽";
+        }
+      }
+      exportProgress.value = exportProgress.max || 1;
+    } catch (err) {
+      exportStatus.textContent = err.message || "匯出失敗";
+    } finally {
+      state.capturing = false;
+      state.recording = false;
+      state.playing = wasPlaying;
+      document.getElementById("btnPlay").textContent = state.playing ? "暫停" : "播放";
+      setExportUi(false);
+    }
+  });
+
   document.getElementById("btnExportPng").addEventListener("click", exportPng);
   function exportPng() {
     download("aether-vfx.png", engine.exportPng());
@@ -596,9 +731,11 @@
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    engine.syncLayers(state.layers);
-    engine.update(dt, state.layers, state.playing);
-    engine.render(state.layers, state);
+    if (!state.capturing) {
+      engine.syncLayers(state.layers);
+      engine.update(dt, state.layers, state.playing);
+      engine.render(state.layers, state);
+    }
     engine.tickFps(now);
     document.getElementById("statFps").textContent = `FPS ${engine.fps}`;
     document.getElementById("statParticles").textContent = `粒子 ${engine.particleCount}`;
