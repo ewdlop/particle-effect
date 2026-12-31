@@ -225,7 +225,7 @@
       this.canvas = canvas;
       const gl = canvas.getContext("webgl2", {
         antialias: false,
-        alpha: false,
+        alpha: true,
         preserveDrawingBuffer: true,
         premultipliedAlpha: false
       });
@@ -240,6 +240,8 @@
         lightning: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_LIGHTNING),
         nebula: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_NEBULA),
         shockwave: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_SHOCKWAVE),
+        beam: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_BEAM),
+        sigil: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_SIGIL),
         bright: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_BRIGHT),
         blur: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_BLUR),
         composite: program(gl, this.S.VERT_FULLSCREEN, this.S.FRAG_COMPOSITE)
@@ -336,10 +338,21 @@
     burstAt(x, y, layers) {
       for (const layer of layers) {
         if (!layer.visible || layer.kind !== "particles") continue;
+        if (layer.params.clickBurst === false) continue;
         const sim = this.particleLayers.get(layer.id);
         if (!sim) continue;
         sim.burst(layer.params.burst ?? 36, this.width, this.height, { x, y });
       }
+    }
+
+    seek(time, layers, scene) {
+      this.resetParticles();
+      this.time = 0;
+      const dt = 1 / 30;
+      const steps = Math.max(0, Math.round(time / dt));
+      for (let i = 0; i < steps; i++) this.update(dt, layers, true);
+      this.time = time;
+      this.render(layers, scene);
     }
 
     _drawFullscreen(progObj, setup) {
@@ -363,10 +376,16 @@
       const h = this.height;
       let total = 0;
       for (const layer of layers) {
+        if (playing && layer.visible && layer.params && layer.params.followMouse && this.mouse.inside && layer.params.x != null) {
+          layer.params.x = this.mouse.x / Math.max(1, w);
+          layer.params.y = this.mouse.y / Math.max(1, h);
+        }
         if (layer.kind !== "particles") continue;
         const sim = this.particleLayers.get(layer.id);
         if (!sim) continue;
-        if (playing && layer.visible) sim.update(dt, w, h, this.mouse, this.time);
+        if (playing && layer.visible) {
+          sim.update(dt, w, h, this.mouse, this.time);
+        }
         total += sim.count;
       }
       this.particleCount = total;
@@ -379,16 +398,18 @@
       gl.viewport(0, 0, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fb);
       gl.disable(gl.BLEND);
-      const bg = hexToRgb(scene.bg || "#05060c");
+      const bg = hexToRgb(scene.transparent ? "#000000" : (scene.bg || "#05060c"));
       this._drawFullscreen(this.progs.bg, (u) => {
         gl.uniform3f(u.uBg, bg[0], bg[1], bg[2]);
-        gl.uniform1f(u.uGrid, scene.grid ? 1 : 0);
+        gl.uniform1f(u.uGrid, !scene.transparent && scene.grid ? 1 : 0);
         gl.uniform2f(u.uRes, w, h);
       });
 
       gl.enable(gl.BLEND);
+      const solo = layers.find((l) => l.solo);
       for (const layer of layers) {
         if (!layer.visible) continue;
+        if (solo && layer.id !== solo.id) continue;
         const opacity = layer.opacity ?? 1;
         if (layer.kind === "particles") {
           this._drawParticles(layer, opacity);
@@ -397,7 +418,7 @@
         }
       }
 
-      this._post(scene.post || {});
+      this._post(scene.post || {}, !!scene.transparent);
     }
 
     _drawParticles(layer, opacity) {
@@ -486,10 +507,35 @@
           gl.uniform2f(u.uCenter, p.x ?? 0.5, 1 - (p.y ?? 0.5));
           gl.uniform2f(u.uRes, res[0], res[1]);
         });
+      } else if (layer.type === "beam") {
+        const c = hexToRgb(p.color || "#9be7ff");
+        this._drawFullscreen(this.progs.beam, (u) => {
+          gl.uniform1f(u.uTime, t);
+          gl.uniform1f(u.uOpacity, opacity);
+          gl.uniform1f(u.uWidth, p.width ?? 0.035);
+          gl.uniform1f(u.uAngle, ((p.angle ?? 0) * Math.PI) / 180);
+          gl.uniform1f(u.uSpeed, p.speed ?? 1);
+          gl.uniform3f(u.uColor, c[0], c[1], c[2]);
+          gl.uniform2f(u.uCenter, p.x ?? 0.5, 1 - (p.y ?? 0.5));
+          gl.uniform2f(u.uRes, res[0], res[1]);
+        });
+      } else if (layer.type === "sigil") {
+        const a = hexToRgb(p.colorA || "#9af6ff");
+        const b = hexToRgb(p.colorB || "#c9a6ff");
+        this._drawFullscreen(this.progs.sigil, (u) => {
+          gl.uniform1f(u.uTime, t);
+          gl.uniform1f(u.uOpacity, opacity);
+          gl.uniform1f(u.uRadius, p.radius ?? 0.28);
+          gl.uniform1f(u.uSpin, p.spin ?? 0.6);
+          gl.uniform3f(u.uColorA, a[0], a[1], a[2]);
+          gl.uniform3f(u.uColorB, b[0], b[1], b[2]);
+          gl.uniform2f(u.uCenter, p.x ?? 0.5, 1 - (p.y ?? 0.5));
+          gl.uniform2f(u.uRes, res[0], res[1]);
+        });
       }
     }
 
-    _post(post) {
+    _post(post, sceneTransparent) {
       const gl = this.gl;
       gl.disable(gl.BLEND);
       const bw = this.bloomA.w;
@@ -525,6 +571,8 @@
         gl.uniform1f(u.uVignette, post.vignette ?? 0.45);
         gl.uniform1f(u.uChroma, post.chroma ?? 0.003);
         gl.uniform1f(u.uGrain, post.grain ?? 0.035);
+        gl.uniform1f(u.uSat, post.saturation ?? 1);
+        gl.uniform1f(u.uTransparent, sceneTransparent ? 1 : 0);
         gl.uniform1f(u.uTime, this.time);
       });
     }

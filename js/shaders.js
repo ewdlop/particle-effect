@@ -263,6 +263,58 @@
     fragColor = vec4(col * alpha * 1.15, alpha);
   }`;
 
+  const FRAG_BEAM = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uWidth;
+  uniform float uAngle;
+  uniform float uSpeed;
+  uniform vec3 uColor;
+  uniform vec2 uCenter;
+  uniform vec2 uRes;
+  void main() {
+    vec2 uv = (vUv - uCenter) * vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+    float c = cos(uAngle);
+    float s = sin(uAngle);
+    vec2 p = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+    float core = smoothstep(uWidth, 0.0, abs(p.x));
+    float glow = smoothstep(uWidth * 4.5, 0.0, abs(p.x));
+    float pulse = 0.75 + 0.25 * sin(p.y * 18.0 - uTime * uSpeed * 8.0);
+    float a = (core * 1.2 + glow * 0.45) * pulse * uOpacity;
+    vec3 col = uColor * a + vec3(1.0) * pow(core, 3.0);
+    fragColor = vec4(col, a);
+  }`;
+
+  const FRAG_SIGIL = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uRadius;
+  uniform float uSpin;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform vec2 uCenter;
+  uniform vec2 uRes;
+  void main() {
+    vec2 uv = (vUv - uCenter) * vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+    float r = length(uv);
+    float a = atan(uv.y, uv.x) + uTime * uSpin;
+    float ring1 = smoothstep(0.018, 0.0, abs(r - uRadius));
+    float ring2 = smoothstep(0.012, 0.0, abs(r - uRadius * 0.72));
+    float ring3 = smoothstep(0.01, 0.0, abs(r - uRadius * 0.38));
+    float ticks = smoothstep(0.08, 0.0, abs(fract(a * 3.183) - 0.5) - 0.42) * smoothstep(0.03, 0.0, abs(r - uRadius * 0.86));
+    float spokes = smoothstep(0.04, 0.0, abs(sin(a * 6.0))) * smoothstep(uRadius, uRadius * 0.2, r) * 0.35;
+    float glow = ring1 + ring2 * 0.8 + ring3 * 0.7 + ticks + spokes;
+    vec3 col = mix(uColorB, uColorA, 0.5 + 0.5 * sin(a * 2.0 + uTime));
+    float alpha = clamp(glow, 0.0, 1.4) * uOpacity;
+    fragColor = vec4(col * alpha + vec3(1.0) * pow(ring1, 2.0), alpha);
+  }`;
+
   const FRAG_SHOCKWAVE = `#version 300 es
   precision highp float;
   in vec2 vUv;
@@ -325,6 +377,8 @@
   uniform float uVignette;
   uniform float uChroma;
   uniform float uGrain;
+  uniform float uSat;
+  uniform float uTransparent;
   uniform float uTime;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uTime) * 43758.5453); }
   void main() {
@@ -339,10 +393,13 @@
     col *= uExposure;
     col = col / (col + vec3(1.0));
     col = pow(col, vec3(0.92));
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(luma), col, uSat);
     float vig = smoothstep(1.2, 0.25, length(dir) * (0.7 + uVignette));
     col *= mix(1.0, vig, uVignette);
     col += (hash(uv * 920.0) - 0.5) * uGrain;
-    fragColor = vec4(col, 1.0);
+    float alpha = uTransparent > 0.5 ? clamp(max(col.r, max(col.g, col.b)) * 1.15, 0.0, 1.0) : 1.0;
+    fragColor = vec4(col, alpha);
   }`;
 
   global.VFXShaders = {
@@ -355,6 +412,8 @@
     FRAG_LIGHTNING,
     FRAG_NEBULA,
     FRAG_SHOCKWAVE,
+    FRAG_BEAM,
+    FRAG_SIGIL,
     FRAG_BRIGHT,
     FRAG_BLUR,
     FRAG_COMPOSITE
