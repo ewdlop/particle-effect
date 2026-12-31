@@ -1,0 +1,611 @@
+(function () {
+  const canvas = document.getElementById("glCanvas");
+  const layerList = document.getElementById("layerList");
+  const inspector = document.getElementById("inspector");
+  const addMenu = document.getElementById("addMenu");
+  const presetSelect = document.getElementById("presetSelect");
+
+  let engine;
+  try {
+    engine = new window.VFXEngine(canvas);
+  } catch (err) {
+    document.body.innerHTML = `<p style="padding:24px;color:#fff">${err.message}</p>`;
+    return;
+  }
+
+  const TYPE_LABEL = {
+    particles: "粒子",
+    fire: "火焰",
+    smoke: "煙霧",
+    sparks: "火花",
+    stardust: "星塵",
+    rain: "雨絲",
+    aurora: "極光",
+    portal: "傳送門",
+    lightning: "閃電",
+    nebula: "星雲",
+    shockwave: "衝擊波"
+  };
+
+  const uid = () => Math.random().toString(36).slice(2, 9);
+
+  function particleDefaults(extra) {
+    return Object.assign({
+      rate: 90,
+      maxParticles: 3500,
+      lifetime: 1.6,
+      lifeVar: 0.25,
+      speed: 90,
+      speedVar: 0.35,
+      direction: -90,
+      spread: 28,
+      gravityX: 0,
+      gravityY: 30,
+      drag: 0.35,
+      turbulence: 0.4,
+      sizeStart: 12,
+      sizeEnd: 2,
+      colorStart: "#ffffff",
+      colorEnd: "#66ccff",
+      alphaStart: 1,
+      alphaEnd: 0,
+      shape: "circle",
+      emitter: "circle",
+      emitterSize: 0.05,
+      x: 0.5,
+      y: 0.55,
+      attract: 0.15,
+      burst: 40,
+      blend: "additive",
+      emit: true
+    }, extra || {});
+  }
+
+  function makeLayer(type) {
+    const id = uid();
+    if (type === "particles") {
+      return { id, type, kind: "particles", name: "粒子", visible: true, opacity: 1, params: particleDefaults() };
+    }
+    if (type === "fire") {
+      return {
+        id, type, kind: "particles", name: "火焰", visible: true, opacity: 1,
+        params: particleDefaults({
+          rate: 280, lifetime: 1.35, speed: 90, direction: -90, spread: 22,
+          gravityY: -55, drag: 0.5, turbulence: 1.2, sizeStart: 46, sizeEnd: 10,
+          colorStart: "#ffe2a0", colorEnd: "#ff4a1a", shape: "smoke", emitter: "line",
+          emitterSize: 0.09, y: 0.84, attract: 0.05, blend: "additive"
+        })
+      };
+    }
+    if (type === "smoke") {
+      return {
+        id, type, kind: "particles", name: "煙霧", visible: true, opacity: 0.85,
+        params: particleDefaults({
+          rate: 70, lifetime: 3.4, speed: 36, direction: -90, spread: 24,
+          gravityY: -22, drag: 0.65, turbulence: 0.9, sizeStart: 28, sizeEnd: 78,
+          colorStart: "#b7b1a8", colorEnd: "#3a342e", alphaStart: 0.5, shape: "smoke",
+          emitter: "line", y: 0.8, attract: 0, blend: "alpha"
+        })
+      };
+    }
+    if (type === "sparks") {
+      return {
+        id, type, kind: "particles", name: "火花", visible: true, opacity: 1,
+        params: particleDefaults({
+          rate: 70, lifetime: 0.9, speed: 220, direction: -90, spread: 70,
+          gravityY: 180, drag: 0.15, turbulence: 0.2, sizeStart: 10, sizeEnd: 2,
+          colorStart: "#fff1b0", colorEnd: "#ff6a2a", shape: "spark", emitter: "circle",
+          y: 0.7, burst: 80
+        })
+      };
+    }
+    if (type === "stardust") {
+      return {
+        id, type, kind: "particles", name: "星塵", visible: true, opacity: 1,
+        params: particleDefaults({
+          rate: 80, lifetime: 3.6, speed: 28, direction: -90, spread: 180,
+          gravityY: -6, drag: 0.2, turbulence: 0.7, sizeStart: 11, sizeEnd: 2,
+          colorStart: "#e8fbff", colorEnd: "#8d7cff", shape: "star", emitter: "box",
+          emitterSize: 0.42, y: 0.5, attract: 0.35
+        })
+      };
+    }
+    if (type === "rain") {
+      return {
+        id, type, kind: "particles", name: "雨絲", visible: true, opacity: 0.9,
+        params: particleDefaults({
+          rate: 280, maxParticles: 5000, lifetime: 1.1, speed: 520, direction: 100, spread: 4,
+          gravityY: 80, drag: 0.02, turbulence: 0, sizeStart: 14, sizeEnd: 10,
+          colorStart: "#9ecbff", colorEnd: "#4d78aa", shape: "spark", emitter: "top",
+          attract: 0, blend: "alpha", burst: 0
+        })
+      };
+    }
+    if (type === "aurora") {
+      return {
+        id, type, kind: "shader", name: "極光", visible: true, opacity: 0.9,
+        params: { speed: 0.55, scale: 2.6, colorA: "#39ffd0", colorB: "#6a5cff", blend: "additive" }
+      };
+    }
+    if (type === "portal") {
+      return {
+        id, type, kind: "shader", name: "傳送門", visible: true, opacity: 1,
+        params: { radius: 0.3, spin: 0.9, x: 0.5, y: 0.5, colorA: "#9af6ff", colorB: "#c9a6ff", blend: "additive" }
+      };
+    }
+    if (type === "lightning") {
+      return {
+        id, type, kind: "shader", name: "閃電", visible: true, opacity: 1,
+        params: { intensity: 1.25, branches: 2, color: "#c9f1ff", blend: "additive" }
+      };
+    }
+    if (type === "nebula") {
+      return {
+        id, type, kind: "shader", name: "星雲", visible: true, opacity: 0.8,
+        params: { scale: 3.1, speed: 0.28, colorA: "#4a2288", colorB: "#ff7ae0", blend: "additive" }
+      };
+    }
+    return {
+      id, type: "shockwave", kind: "shader", name: "衝擊波", visible: true, opacity: 1,
+      params: { speed: 0.5, width: 0.03, x: 0.5, y: 0.5, color: "#9be7ff", blend: "additive" }
+    };
+  }
+
+  const PRESETS = {
+    stargate() {
+      return {
+        bg: "#05060c",
+        grid: false,
+        post: { exposure: 1.08, bloom: 1.35, vignette: 0.5, chroma: 0.0035, threshold: 0.38, grain: 0.03 },
+        layers: [makeLayer("nebula"), makeLayer("portal"), makeLayer("stardust"), makeLayer("sparks")]
+      };
+    },
+    campfire() {
+      const fire = makeLayer("fire");
+      const smoke = makeLayer("smoke");
+      const sparks = makeLayer("sparks");
+      sparks.params.rate = 42;
+      sparks.params.y = 0.8;
+      sparks.params.sizeStart = 16;
+      return {
+        bg: "#090705",
+        grid: false,
+        post: { exposure: 1.12, bloom: 1.2, vignette: 0.55, chroma: 0.002, threshold: 0.4, grain: 0.04 },
+        layers: [smoke, fire, sparks]
+      };
+    },
+    magic() {
+      const burst = makeLayer("sparks");
+      burst.params.rate = 40;
+      burst.params.y = 0.52;
+      burst.name = "魔焰火花";
+      const dust = makeLayer("stardust");
+      dust.params.colorStart = "#ffd6ff";
+      dust.params.colorEnd = "#7af0ff";
+      return {
+        bg: "#070612",
+        grid: false,
+        post: { exposure: 1.1, bloom: 1.5, vignette: 0.48, chroma: 0.004, threshold: 0.34, grain: 0.03 },
+        layers: [makeLayer("shockwave"), dust, burst, makeLayer("portal")]
+      };
+    },
+    galaxy() {
+      const dust = makeLayer("stardust");
+      dust.params.rate = 90;
+      dust.params.emitterSize = 0.48;
+      return {
+        bg: "#03040a",
+        grid: false,
+        post: { exposure: 1.05, bloom: 1.25, vignette: 0.58, chroma: 0.003, threshold: 0.36, grain: 0.025 },
+        layers: [makeLayer("nebula"), dust]
+      };
+    },
+    storm() {
+      const rain = makeLayer("rain");
+      return {
+        bg: "#070b12",
+        grid: false,
+        post: { exposure: 1.0, bloom: 0.9, vignette: 0.5, chroma: 0.002, threshold: 0.5, grain: 0.04 },
+        layers: [rain, makeLayer("lightning")]
+      };
+    },
+    aurora() {
+      const dust = makeLayer("stardust");
+      dust.params.rate = 24;
+      dust.opacity = 0.7;
+      return {
+        bg: "#040814",
+        grid: false,
+        post: { exposure: 1.06, bloom: 1.1, vignette: 0.42, chroma: 0.0025, threshold: 0.4, grain: 0.03 },
+        layers: [makeLayer("aurora"), dust]
+      };
+    },
+    fireworks() {
+      const sparks = makeLayer("sparks");
+      sparks.params.rate = 8;
+      sparks.params.burst = 140;
+      sparks.params.y = 0.62;
+      sparks.params.spread = 180;
+      sparks.params.speed = 260;
+      const dust = makeLayer("stardust");
+      dust.params.rate = 18;
+      return {
+        bg: "#05060d",
+        grid: false,
+        post: { exposure: 1.15, bloom: 1.55, vignette: 0.46, chroma: 0.004, threshold: 0.32, grain: 0.03 },
+        layers: [dust, sparks, makeLayer("shockwave")]
+      };
+    },
+    rain() {
+      return {
+        bg: "#080c14",
+        grid: false,
+        post: { exposure: 0.98, bloom: 0.55, vignette: 0.5, chroma: 0.0015, threshold: 0.55, grain: 0.045 },
+        layers: [makeLayer("rain")]
+      };
+    },
+    shield() {
+      const ring = makeLayer("particles");
+      ring.name = "護盾粒子";
+      ring.params = particleDefaults({
+        rate: 120, lifetime: 1.4, speed: 18, spread: 180, gravityY: 0, sizeStart: 8, sizeEnd: 2,
+        colorStart: "#9be7ff", colorEnd: "#3d7dff", shape: "ring", emitter: "circle",
+        emitterSize: 0.22, attract: 0.05
+      });
+      const portal = makeLayer("portal");
+      portal.params.radius = 0.32;
+      portal.opacity = 0.7;
+      return {
+        bg: "#05070f",
+        grid: true,
+        post: { exposure: 1.08, bloom: 1.3, vignette: 0.4, chroma: 0.003, threshold: 0.38, grain: 0.02 },
+        layers: [portal, ring, makeLayer("shockwave")]
+      };
+    },
+    portal() {
+      const dust = makeLayer("stardust");
+      dust.params.attract = 0.55;
+      return {
+        bg: "#060510",
+        grid: false,
+        post: { exposure: 1.1, bloom: 1.4, vignette: 0.5, chroma: 0.004, threshold: 0.35, grain: 0.03 },
+        layers: [makeLayer("nebula"), makeLayer("portal"), dust]
+      };
+    }
+  };
+
+  const state = {
+    playing: true,
+    selectedId: null,
+    layers: [],
+    bg: "#05060c",
+    grid: false,
+    post: { exposure: 1.05, bloom: 1.15, vignette: 0.45, chroma: 0.003, threshold: 0.42, grain: 0.035 }
+  };
+
+  function selected() {
+    return state.layers.find((l) => l.id === state.selectedId) || null;
+  }
+
+  function applyScene(scene) {
+    state.bg = scene.bg;
+    state.grid = !!scene.grid;
+    state.post = Object.assign({}, state.post, scene.post || {});
+    state.layers = scene.layers;
+    state.selectedId = state.layers[state.layers.length - 1]?.id || null;
+    document.getElementById("bgColor").value = state.bg;
+    document.getElementById("bgGrid").checked = state.grid;
+    document.getElementById("postExposure").value = state.post.exposure;
+    document.getElementById("postBloom").value = state.post.bloom;
+    document.getElementById("postVignette").value = state.post.vignette;
+    document.getElementById("postChroma").value = state.post.chroma;
+    engine.syncLayers(state.layers);
+    engine.resetParticles();
+    engine.time = 0;
+    renderLayers();
+    renderInspector();
+  }
+
+  function loadPreset(name) {
+    const factory = PRESETS[name] || PRESETS.stargate;
+    applyScene(factory());
+  }
+
+  function renderLayers() {
+    layerList.innerHTML = "";
+    if (!state.layers.length) {
+      layerList.innerHTML = `<li class="empty">尚未加入圖層</li>`;
+      return;
+    }
+    [...state.layers].reverse().forEach((layer) => {
+      const li = document.createElement("li");
+      li.className = "layer-item" + (layer.id === state.selectedId ? " active" : "");
+      li.dataset.id = layer.id;
+      li.innerHTML = `
+        <input type="checkbox" ${layer.visible ? "checked" : ""} aria-label="顯示圖層" />
+        <div>
+          <span class="name">${layer.name}</span>
+          <span class="kind">${TYPE_LABEL[layer.type] || layer.type}</span>
+        </div>
+        <div class="layer-tools">
+          <button class="icon-btn" data-act="up" title="上移">↑</button>
+          <button class="icon-btn" data-act="down" title="下移">↓</button>
+          <button class="icon-btn" data-act="del" title="刪除">×</button>
+        </div>`;
+      layerList.appendChild(li);
+    });
+  }
+
+  function fieldRange(label, key, min, max, step, value, obj) {
+    return `<label class="field"><span>${label}</span>
+      <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-obj="${obj}" data-key="${key}" />
+      <span class="val">${Number(value).toFixed(step < 0.01 ? 3 : 2)}</span></label>`;
+  }
+
+  function fieldColor(label, key, value, obj) {
+    return `<label class="field wide"><span>${label}</span>
+      <input type="color" value="${value}" data-obj="${obj}" data-key="${key}" /></label>`;
+  }
+
+  function fieldSelect(label, key, value, options, obj) {
+    const opts = options.map(([v, t]) => `<option value="${v}" ${v === value ? "selected" : ""}>${t}</option>`).join("");
+    return `<label class="field wide"><span>${label}</span>
+      <select data-obj="${obj}" data-key="${key}">${opts}</select></label>`;
+  }
+
+  function renderInspector() {
+    const layer = selected();
+    if (!layer) {
+      inspector.innerHTML = `<p class="empty">選取一個圖層以編輯屬性。</p>`;
+      return;
+    }
+    const p = layer.params;
+    let html = `<div class="group"><h3>${layer.name}</h3>
+      ${fieldRange("不透明度", "opacity", 0, 1, 0.01, layer.opacity, "layer")}
+      <label class="field wide"><span>名稱</span><input type="text" value="${layer.name}" data-obj="layer" data-key="name" /></label>
+    </div>`;
+
+    if (layer.kind === "particles") {
+      html += `<div class="group"><h3>發射</h3>
+        ${fieldRange("速率", "rate", 0, 400, 1, p.rate, "params")}
+        ${fieldRange("上限", "maxParticles", 200, 8000, 50, p.maxParticles, "params")}
+        ${fieldRange("壽命", "lifetime", 0.2, 6, 0.05, p.lifetime, "params")}
+        ${fieldRange("位置 X", "x", 0, 1, 0.01, p.x, "params")}
+        ${fieldRange("位置 Y", "y", 0, 1, 0.01, p.y, "params")}
+        ${fieldRange("範圍", "emitterSize", 0, 0.5, 0.005, p.emitterSize, "params")}
+        ${fieldSelect("發射器", "emitter", p.emitter, [["point","點"],["circle","圓"],["box","矩形"],["line","線"],["top","頂部"],["bottom","底部"]], "params")}
+      </div>
+      <div class="group"><h3>運動</h3>
+        ${fieldRange("速度", "speed", 0, 600, 1, p.speed, "params")}
+        ${fieldRange("方向", "direction", -180, 180, 1, p.direction, "params")}
+        ${fieldRange("擴散", "spread", 0, 180, 1, p.spread, "params")}
+        ${fieldRange("重力 X", "gravityX", -200, 200, 1, p.gravityX, "params")}
+        ${fieldRange("重力 Y", "gravityY", -200, 300, 1, p.gravityY, "params")}
+        ${fieldRange("阻力", "drag", 0, 2, 0.01, p.drag, "params")}
+        ${fieldRange("亂流", "turbulence", 0, 3, 0.01, p.turbulence, "params")}
+        ${fieldRange("吸引", "attract", -1, 1, 0.01, p.attract, "params")}
+      </div>
+      <div class="group"><h3>外觀</h3>
+        ${fieldRange("起始尺寸", "sizeStart", 1, 80, 0.5, p.sizeStart, "params")}
+        ${fieldRange("結束尺寸", "sizeEnd", 0, 80, 0.5, p.sizeEnd, "params")}
+        ${fieldColor("起始顏色", "colorStart", p.colorStart, "params")}
+        ${fieldColor("結束顏色", "colorEnd", p.colorEnd, "params")}
+        ${fieldSelect("形狀", "shape", p.shape, [["circle","光點"],["spark","火花"],["smoke","煙霧"],["star","星芒"],["ring","光環"]], "params")}
+        ${fieldSelect("混合", "blend", p.blend, [["additive","加法"],["alpha","透明"]], "params")}
+      </div>`;
+    } else if (layer.type === "aurora") {
+      html += `<div class="group"><h3>極光</h3>
+        ${fieldRange("速度", "speed", 0, 2, 0.01, p.speed, "params")}
+        ${fieldRange("尺度", "scale", 0.5, 8, 0.05, p.scale, "params")}
+        ${fieldColor("顏色 A", "colorA", p.colorA, "params")}
+        ${fieldColor("顏色 B", "colorB", p.colorB, "params")}
+      </div>`;
+    } else if (layer.type === "portal") {
+      html += `<div class="group"><h3>傳送門</h3>
+        ${fieldRange("半徑", "radius", 0.05, 0.6, 0.005, p.radius, "params")}
+        ${fieldRange("旋轉", "spin", 0, 3, 0.01, p.spin, "params")}
+        ${fieldRange("位置 X", "x", 0, 1, 0.01, p.x, "params")}
+        ${fieldRange("位置 Y", "y", 0, 1, 0.01, p.y, "params")}
+        ${fieldColor("顏色 A", "colorA", p.colorA, "params")}
+        ${fieldColor("顏色 B", "colorB", p.colorB, "params")}
+      </div>`;
+    } else if (layer.type === "lightning") {
+      html += `<div class="group"><h3>閃電</h3>
+        ${fieldRange("強度", "intensity", 0.1, 3, 0.01, p.intensity, "params")}
+        ${fieldRange("分支", "branches", 0, 2, 1, p.branches, "params")}
+        ${fieldColor("顏色", "color", p.color, "params")}
+      </div>`;
+    } else if (layer.type === "nebula") {
+      html += `<div class="group"><h3>星雲</h3>
+        ${fieldRange("尺度", "scale", 0.5, 8, 0.05, p.scale, "params")}
+        ${fieldRange("速度", "speed", 0, 2, 0.01, p.speed, "params")}
+        ${fieldColor("顏色 A", "colorA", p.colorA, "params")}
+        ${fieldColor("顏色 B", "colorB", p.colorB, "params")}
+      </div>`;
+    } else if (layer.type === "shockwave") {
+      html += `<div class="group"><h3>衝擊波</h3>
+        ${fieldRange("速度", "speed", 0.05, 2, 0.01, p.speed, "params")}
+        ${fieldRange("寬度", "width", 0.005, 0.12, 0.001, p.width, "params")}
+        ${fieldRange("位置 X", "x", 0, 1, 0.01, p.x, "params")}
+        ${fieldRange("位置 Y", "y", 0, 1, 0.01, p.y, "params")}
+        ${fieldColor("顏色", "color", p.color, "params")}
+      </div>`;
+    }
+    inspector.innerHTML = html;
+  }
+
+  function moveLayer(id, dir) {
+    const i = state.layers.findIndex((l) => l.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= state.layers.length) return;
+    const tmp = state.layers[i];
+    state.layers[i] = state.layers[j];
+    state.layers[j] = tmp;
+    renderLayers();
+  }
+
+  layerList.addEventListener("click", (e) => {
+    const item = e.target.closest(".layer-item");
+    if (!item) return;
+    const id = item.dataset.id;
+    const layer = state.layers.find((l) => l.id === id);
+    if (!layer) return;
+    if (e.target.matches("input[type=checkbox]")) {
+      layer.visible = e.target.checked;
+      return;
+    }
+    const act = e.target.dataset.act;
+    if (act === "del") {
+      state.layers = state.layers.filter((l) => l.id !== id);
+      if (state.selectedId === id) state.selectedId = state.layers.at(-1)?.id || null;
+      engine.syncLayers(state.layers);
+      renderLayers();
+      renderInspector();
+      return;
+    }
+    if (act === "up") { moveLayer(id, 1); return; }
+    if (act === "down") { moveLayer(id, -1); return; }
+    state.selectedId = id;
+    renderLayers();
+    renderInspector();
+  });
+
+  inspector.addEventListener("input", (e) => {
+    const el = e.target;
+    const key = el.dataset.key;
+    const obj = el.dataset.obj;
+    const layer = selected();
+    if (!layer || !key) return;
+    let value = el.value;
+    if (el.type === "range") value = Number(value);
+    if (obj === "layer") layer[key] = value;
+    if (obj === "params") {
+      layer.params[key] = value;
+      if (key === "maxParticles") engine.syncLayers(state.layers);
+    }
+    const val = el.parentElement.querySelector(".val");
+    if (val && el.type === "range") val.textContent = Number(value).toFixed(el.step < 0.01 ? 3 : 2);
+    if (key === "name") renderLayers();
+  });
+
+  document.getElementById("btnAddLayer").addEventListener("click", (e) => {
+    e.stopPropagation();
+    addMenu.classList.toggle("hidden");
+  });
+  addMenu.addEventListener("click", (e) => {
+    const type = e.target.dataset.add;
+    if (!type) return;
+    const layer = makeLayer(type);
+    state.layers.push(layer);
+    state.selectedId = layer.id;
+    engine.syncLayers(state.layers);
+    addMenu.classList.add("hidden");
+    renderLayers();
+    renderInspector();
+  });
+  document.addEventListener("click", () => addMenu.classList.add("hidden"));
+
+  document.getElementById("btnPlay").addEventListener("click", togglePlay);
+  document.getElementById("btnReset").addEventListener("click", () => {
+    engine.resetParticles();
+    engine.time = 0;
+  });
+  presetSelect.addEventListener("change", () => loadPreset(presetSelect.value));
+
+  document.getElementById("bgColor").addEventListener("input", (e) => { state.bg = e.target.value; });
+  document.getElementById("bgGrid").addEventListener("change", (e) => { state.grid = e.target.checked; });
+  document.getElementById("postExposure").addEventListener("input", (e) => { state.post.exposure = Number(e.target.value); });
+  document.getElementById("postBloom").addEventListener("input", (e) => { state.post.bloom = Number(e.target.value); });
+  document.getElementById("postVignette").addEventListener("input", (e) => { state.post.vignette = Number(e.target.value); });
+  document.getElementById("postChroma").addEventListener("input", (e) => { state.post.chroma = Number(e.target.value); });
+
+  function download(name, url) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+  }
+
+  document.getElementById("btnExportPng").addEventListener("click", exportPng);
+  function exportPng() {
+    download("aether-vfx.png", engine.exportPng());
+  }
+
+  document.getElementById("btnExportJson").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({
+      bg: state.bg, grid: state.grid, post: state.post, layers: state.layers
+    }, null, 2)], { type: "application/json" });
+    download("aether-vfx.json", URL.createObjectURL(blob));
+  });
+
+  document.getElementById("importJson").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const data = JSON.parse(await file.text());
+    applyScene({
+      bg: data.bg || "#05060c",
+      grid: !!data.grid,
+      post: data.post || {},
+      layers: data.layers || []
+    });
+    e.target.value = "";
+  });
+
+  function togglePlay() {
+    state.playing = !state.playing;
+    document.getElementById("btnPlay").textContent = state.playing ? "暫停" : "播放";
+  }
+
+  function canvasPoint(ev) {
+    const r = canvas.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) / r.width) * engine.width;
+    const y = ((ev.clientY - r.top) / r.height) * engine.height;
+    return { x, y };
+  }
+
+  canvas.addEventListener("pointerenter", () => { engine.mouse.inside = true; });
+  canvas.addEventListener("pointerleave", () => { engine.mouse.inside = false; engine.mouse.down = false; });
+  canvas.addEventListener("pointermove", (ev) => {
+    const p = canvasPoint(ev);
+    engine.mouse.x = p.x;
+    engine.mouse.y = p.y;
+  });
+  canvas.addEventListener("pointerdown", (ev) => {
+    const p = canvasPoint(ev);
+    engine.mouse.down = true;
+    engine.mouse.x = p.x;
+    engine.mouse.y = p.y;
+    engine.burstAt(p.x, p.y, state.layers);
+  });
+  canvas.addEventListener("pointerup", () => { engine.mouse.down = false; });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select, textarea")) return;
+    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+    if (e.key === "r" || e.key === "R") { engine.resetParticles(); engine.time = 0; }
+    if (e.key === "s" || e.key === "S") exportPng();
+  });
+
+  function formatTime(t) {
+    const m = Math.floor(t / 60);
+    const s = t - m * 60;
+    return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`;
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    engine.syncLayers(state.layers);
+    engine.update(dt, state.layers, state.playing);
+    engine.render(state.layers, state);
+    engine.tickFps(now);
+    document.getElementById("statFps").textContent = `FPS ${engine.fps}`;
+    document.getElementById("statParticles").textContent = `粒子 ${engine.particleCount}`;
+    document.getElementById("statTime").textContent = formatTime(engine.time);
+    requestAnimationFrame(frame);
+  }
+
+  loadPreset("stargate");
+  requestAnimationFrame(frame);
+})();

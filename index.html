@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether VFX — WebGL 特效編輯器</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <div>
+          <strong>Aether VFX</strong>
+          <small>WebGL 特效編輯器</small>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <label class="preset-wrap">
+          <span>預設</span>
+          <select id="presetSelect" aria-label="特效預設">
+            <option value="stargate">星門</option>
+            <option value="campfire">營火</option>
+            <option value="magic">魔法爆發</option>
+            <option value="galaxy">銀河</option>
+            <option value="storm">閃電風暴</option>
+            <option value="aurora">極光</option>
+            <option value="fireworks">煙火</option>
+            <option value="rain">夜雨</option>
+            <option value="shield">能量護盾</option>
+            <option value="portal">傳送門</option>
+          </select>
+        </label>
+
+        <button id="btnPlay" class="btn primary" type="button">暫停</button>
+        <button id="btnReset" class="btn" type="button">重置</button>
+        <button id="btnExportPng" class="btn" type="button">匯出 PNG</button>
+        <button id="btnExportJson" class="btn" type="button">匯出設定</button>
+        <label class="btn file-btn">
+          匯入設定
+          <input id="importJson" type="file" accept="application/json,.json" hidden />
+        </label>
+      </div>
+
+      <div class="stats">
+        <span id="statFps">FPS 0</span>
+        <span id="statParticles">粒子 0</span>
+        <span id="statTime">00:00.0</span>
+      </div>
+    </header>
+
+    <aside class="panel left">
+      <div class="panel-head">
+        <h2>圖層</h2>
+        <div class="add-wrap">
+          <button id="btnAddLayer" class="btn small" type="button">新增</button>
+          <div id="addMenu" class="menu hidden" role="menu">
+            <button type="button" data-add="particles">粒子</button>
+            <button type="button" data-add="fire">火焰</button>
+            <button type="button" data-add="smoke">煙霧</button>
+            <button type="button" data-add="sparks">火花</button>
+            <button type="button" data-add="stardust">星塵</button>
+            <button type="button" data-add="rain">雨絲</button>
+            <button type="button" data-add="aurora">極光</button>
+            <button type="button" data-add="portal">傳送門</button>
+            <button type="button" data-add="lightning">閃電</button>
+            <button type="button" data-add="nebula">星雲</button>
+            <button type="button" data-add="shockwave">衝擊波</button>
+          </div>
+        </div>
+      </div>
+      <ul id="layerList" class="layer-list"></ul>
+      <p class="hint">點擊畫布可觸發爆發。拖曳滑鼠可吸引或推開粒子。</p>
+    </aside>
+
+    <main class="stage">
+      <canvas id="glCanvas"></canvas>
+      <div class="stage-overlay">
+        <span id="stageHint">移動滑鼠與特效互動</span>
+      </div>
+    </main>
+
+    <aside class="panel right">
+      <div class="panel-head">
+        <h2>屬性</h2>
+      </div>
+      <div id="inspector" class="inspector"></div>
+    </aside>
+
+    <footer class="bottombar">
+      <label class="bg-wrap">
+        背景
+        <input id="bgColor" type="color" value="#05060c" />
+      </label>
+      <label class="check">
+        <input id="bgGrid" type="checkbox" />
+        網格
+      </label>
+      <label class="slider-inline">
+        曝光
+        <input id="postExposure" type="range" min="0.4" max="2.4" step="0.01" value="1.05" />
+      </label>
+      <label class="slider-inline">
+        光暈
+        <input id="postBloom" type="range" min="0" max="2.5" step="0.01" value="1.15" />
+      </label>
+      <label class="slider-inline">
+        暈影
+        <input id="postVignette" type="range" min="0" max="1" step="0.01" value="0.45" />
+      </label>
+      <label class="slider-inline">
+        色差
+        <input id="postChroma" type="range" min="0" max="0.02" step="0.0005" value="0.003" />
+      </label>
+      <p class="keys">空白鍵播放／暫停　R 重置　S 匯出 PNG　點擊爆發</p>
+    </footer>
+  </div>
+
+  <script src="js/shaders.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
